@@ -27,3 +27,6 @@ Week 11: CRS and spatial operations. Reprojected to EPSG: 32631 and measured km2
 Week 12: Rasters. Computed NDVI for Ibadan North wards. 
 - For my_index.py and my_zonal.py, i used the teaching data because the Earthexplorer site was under maintenance when i wanted to download the data and had to use the teaching one because of time. 
 - For my_inspect.py, the worldpop file is in crs EPSG:4326 making the values in degrees even though i reprojected the file from QGIS. The width times resolution is equal to right minus left.
+
+Week 13: Batch processing. my_batch.py processes WorldPop_Population.csv for every file in a folder and logs each run.
+- I used just one csv file for the independent challenge and it went well. The reason is because I didn't have enough csv files to work with.

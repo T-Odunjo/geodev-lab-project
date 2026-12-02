@@ -1,0 +1,8 @@
+2026-12-03 00:21:35,539 - INFO - WorldPop CSV to point conversion started.
+2026-12-03 00:21:35,560 - INFO - Input records: 5232
+2026-12-03 00:21:35,971 - INFO - Created 5,232 records
+2026-12-03 00:21:36,038 - INFO - Points created: 5232
+2026-12-03 00:21:36,039 - INFO - GeoPackage saved: C:\Users\Toluwalase Odunjo\Documents\geodev-lab-project\data\processed\WorldPop_Points.gpkg
+2026-12-03 00:21:36,044 - INFO - Summary CSV created.
+2026-12-03 00:21:36,044 - INFO - WorldPop conversion completed successfully.
+2026-12-03 00:21:36,046 - INFO - Processing time: 0.51 seconds

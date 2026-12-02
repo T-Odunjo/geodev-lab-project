@@ -1,0 +1,2 @@
+Input File,Total Points Created,CRS,Output File
+WorldPop_Population.csv,5232,EPSG:4326,WorldPop_Points.gpkg

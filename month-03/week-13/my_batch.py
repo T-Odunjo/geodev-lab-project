@@ -1,133 +1,132 @@
-"""Reproject every LGA points GeoPackage in a folder into a specified UTM coordinate reference system.
+"""
+WorldPop CSV to Point GeoPackage
+Converts WorldPop population data from CSV to point features.
+
 Run from the root of your repository:
     uv run month-03/week-13/my_batch.py
 """
 
-import logging
 import time
+import logging
 from pathlib import Path
 
-import geopandas as gpd
 import pandas as pd
+import geopandas as gpd
 
-INPUT_FOLDER = Path("data/processed/lga_points")
-OUTPUT_FOLDER = Path("data/processed/reprojected_lga_points")
-SUMMARY_FILE = Path("month-03/week-13/my_batch_summary.csv")
-LOG_FILE = Path("month-03/week-13/my_batch_run.log")
-WORKING_CRS = "EPSG:32631"
-OVERWRITE = False
+
+# ==============================
+# SETTINGS
+# ==============================
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = SCRIPT_DIR.parents[1]
+
+INPUT_FILE = PROJECT_ROOT / "data" / "raw" / "WorldPop_Population.csv"
+
+OUTPUT_FOLDER = PROJECT_ROOT / "data" / "processed"
+OUTPUT_FILE = OUTPUT_FOLDER / "WorldPop_Points.gpkg"
+
+SUMMARY_FILE = SCRIPT_DIR / "summary.csv"
+LOG_FILE = SCRIPT_DIR / "run.log"
+
+CRS = "EPSG:4326"
+
+
+# ==============================
+# LOGGING
+# ==============================
 
 logging.basicConfig(
+    filename=str(LOG_FILE),
     level=logging.INFO,
-    format="%(asctime)s  %(levelname)s  %(message)s",
-    handlers=[
-        logging.FileHandler(LOG_FILE, mode="a", encoding="utf-8"), 
-        logging.StreamHandler()
-    ],
+    format="%(asctime)s - %(levelname)s - %(message)s",
     force=True
 )
-logging.info("Batch reprojection script started.")
-logging.getLogger("pyogrio").setLevel(logging.WARNING)
 
-def reproject_one(gpkg_path):
-    points = gpd.read_file(gpkg_path)
 
-    if points.crs is None:
-        raise ValueError("Input dataset has no defined CRS")
-    reprojected = points.to_crs(WORKING_CRS)
-    return reprojected
+# ==============================
+# PROCESSING FUNCTION
+# ==============================
 
-def process_one(gpkg_path):
-    out_path = OUTPUT_FOLDER / f"{gpkg_path.stem}.gpkg"
-    if out_path.exists() and not OVERWRITE:
-        logging.info(
-            "Skipping %s, output already exists", 
-            gpkg_path.name
-        )
+def convert_csv_to_points():
 
-        return {
-            "file": gpkg_path.name, 
-            "status": "skipped", 
-            "points": None
-        }
-    points = reproject_one(gpkg_path)
-    points.to_file(
-        out_path, 
-        layer="reprojected", 
-        driver="GPKG", 
-        index=False
+    logging.info("WorldPop CSV to point conversion started.")
+
+    # Read input CSV
+    df = pd.read_csv(INPUT_FILE)
+
+    logging.info(f"Input records: {len(df)}")
+
+    # Check required columns
+    required_columns = ["Population", "X", "Y"]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(f"Missing required column: {column}")
+
+    # Convert coordinate and population columns to numeric
+    for column in required_columns:
+        df[column] = pd.to_numeric(df[column], errors="coerce")
+
+    # Remove records with missing coordinates
+    df = df.dropna(subset=["X", "Y"])
+
+    # Create point geometries
+    gdf = gpd.GeoDataFrame(
+        df,
+        geometry=gpd.points_from_xy(df["X"], df["Y"]),
+        crs=CRS
     )
 
-    logging.info(
-        "Reprojected %s: %d points",
-        gpkg_path.name,
-        len(points)
-    )
-    return {
-        "file": gpkg_path.name,
-        "status": "done",
-        "points": len(points)
-    }
+    # Create output folder
+    OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)
+
+    # Save GeoPackage
+    gdf.to_file(OUTPUT_FILE, driver="GPKG")
+
+    logging.info(f"Points created: {len(gdf)}")
+    logging.info(f"GeoPackage saved: {OUTPUT_FILE}")
+
+    # Create summary
+    summary = pd.DataFrame({
+        "Input File": [INPUT_FILE.name],
+        "Total Points Created": [len(gdf)],
+        "CRS": [CRS],
+        "Output File": [OUTPUT_FILE.name]
+    })
+
+    summary.to_csv(SUMMARY_FILE, index=False)
+
+    logging.info("Summary CSV created.")
+    logging.info("WorldPop conversion completed successfully.")
+
+    return len(gdf)
+
+
+# ==============================
+# MAIN FUNCTION
+# ==============================
 
 def main():
-    start = time.perf_counter()
-    OUTPUT_FOLDER.mkdir(
-        parents=True, 
-        exist_ok=True
-    )
 
-    SUMMARY_FILE.parent.mkdir(
-        parents=True,
-        exist_ok=True
-    )
+    start_time = time.perf_counter()
 
-    if not INPUT_FOLDER.exists():
-        raise FileNotFoundError(
-            f"Input folder does not exist: {INPUT_FOLDER}"
-        )
-    results = []
-    gpkg_files = sorted(INPUT_FOLDER.glob("*.gpkg"))
-    if not gpkg_files:
-        logging.warning("No GeoPackage files found.")
-        return
-    logging.info(
-        "Found %d GeoPackage files",
-        len(gpkg_files)
-    )
-    for gpkg_path in gpkg_files:
-        try:
-            results.append(process_one(gpkg_path))
-        except Exception as error:
-            logging.error(
-                "Failed on %s: %s",
-                gpkg_path.name,
-                error
-            )
-            results.append(
-                {
-                    "file": gpkg_path.name,
-                    "status": "failed",
-                    "points": None
-                }
-            )
+    try:
+        total_points = convert_csv_to_points()
 
-    summary = pd.DataFrame(results)
-    summary["points"] = summary["points"].astype("Int64")
-    summary.to_csv(SUMMARY_FILE, index=False)
-    elapsed = time.perf_counter() - start
-    logging.info(
-        "Finished %d files in %.1f seconds",
-        len(results),
-        elapsed
-    )
+        end_time = time.perf_counter()
+        duration = end_time - start_time
 
-    logging.info(
-        "Completed: %d | Failed: %d | Skipped: %d",
-        (summary["status"] == "done").sum(),
-        (summary["status"] == "failed").sum(),
-        (summary["status"] == "skipped").sum()
-    )
-    print(summary)
+        logging.info(f"Processing time: {duration:.2f} seconds")
 
-    if __name__ == "__main__":
-        main()
+        print("Conversion completed successfully!")
+        print(f"Total points created: {total_points}")
+        print(f"Processing time: {duration:.2f} seconds")
+
+    except Exception as e:
+        logging.exception("An error occurred during processing.")
+        print(f"Error: {e}")
+
+
+if __name__ == "__main__":
+    main()
